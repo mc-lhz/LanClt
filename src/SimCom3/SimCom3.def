@@ -1,0 +1,8 @@
+LIBRARY SimCom3
+EXPORTS
+    ??0CSimSend3@@QAE@XZ
+    ??1CSimSend3@@UAE@XZ
+    ?InitInstance@CSimSend3@@QAEHPAUtagParamSend3@@@Z
+    ?Send@CSimSend3@@QAEHPAEKKG@Z
+    ?Release@CSimSend3@@QAEXXZ
+    ??0tagParamSend3@@QAE@XZ

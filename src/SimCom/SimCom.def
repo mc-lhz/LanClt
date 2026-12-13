@@ -1,0 +1,23 @@
+LIBRARY SimCom
+EXPORTS
+    RegReadDWORD
+    RegReadString
+    RegWriteDWORD
+    RegWriteString
+    SimGetNetCard
+    SimGetCompName
+    SimGetHostIP
+    SimInitInstance
+    SimExitInstance
+    ??0CSimSend@@QAE@XZ
+    ??1CSimSend@@QAE@XZ
+    ?InitInstance@CSimSend@@QAEHPAUtagParamSend@@@Z
+    ?Send@CSimSend@@QAEHPAXKKH@Z
+    ?Release@CSimSend@@QAEXXZ
+    ??0tagParamSend@@QAE@XZ
+    ??0CSimListen@@QAE@XZ
+    ??1CSimListen@@UAE@XZ
+    ?InitInstance@CSimListen@@QAEHPAUtagParamListen@@@Z
+    ?Release@CSimListen@@QAEXXZ
+    ??0tagParamListen@@QAE@XZ
+    ?Reset@tagParamListen@@QAEHXZ

@@ -1,0 +1,56 @@
+# ---- original third-party package (NEVER redistributed) ----
+# 原版 LanStar 安装目录只存在于本地，绝不入库
+lanclt_runtime/
+lanclt_run*/
+lanclt_r2/
+lanclt_r3/
+lanclt_r4/
+LanClt.exe
+LanClt.exe.asm
+LanClt.exe.i64
+LanCap32.dll
+LanCap32.dll.asm
+LanCap32.dll.i64
+MFC42.DLL
+MSVCRT.DLL
+ijl15.dll
+IJL15.dll
+LanComp.dll
+DxInfo.dll
+gbm.dll
+LanSound.dll
+Collusion.dll
+LanHookEx.dll
+LiveSend.dll
+LiveRecv.dll
+chatstd.dll
+chattch.dll
+polstud.dll
+polteach.dll
+msgclient.dll
+*.ax
+*.drv
+
+# ---- build intermediates ----
+*.obj
+*.exp
+*.lib
+*.pdb
+*.ilk
+*.idb
+*.res
+*.log
+
+# ---- keep our own rebuilt DLLs ----
+!bin/SimCom.dll
+!bin/SimCom3.dll
+!bin/LspCtrl.dll
+!bin/ScreenX.dll
+
+# ---- OS / editor / python ----
+Thumbs.db
+desktop.ini
+.vs/
+.vscode/
+__pycache__/
+*.pyc
