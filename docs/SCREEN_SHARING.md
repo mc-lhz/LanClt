@@ -1,90 +1,83 @@
-# 屏幕共享复现记录（自定义 ScreenX 链路）
+# 屏幕共享复现记录：LanCap32 原生 transport + LanClt 窗口
 
-> 状态：真实桌面采集与双向显示已跑通；当前传输与接收端为自实现，**不是原始 LanStar ScreenX/媒体协议复原**。
+> 当前状态：教师端真实桌面已通过 LanCap32 原生 transport 发送，LanClt 进程内 LanCap32 原生 recv 接收，ScreenX 回调重组并绘制到 LanClt 自身窗口。Python 不参与接收或显示，仅用于启动时注入 API 调用。
+>
+> 注意：原始 `ScreenX.dll` 仍缺失；当前 ScreenX 为自实现模块。LanCap32 原生协议/传输/窗口已复现，但 ScreenX 内部编解码不是原版实现。
 
-## 当前架构
+## 原生链路
 
 ```text
-学生屏幕 -> 教师端
+teacher_native.exe
+  -> LanCap32_orig.dll
+    -> SetBroadcastAddress(127.0.0.1, 5501)
+    -> SetScreenBroadcast(1)
+    -> ScreenX.dll SX_SendScreen_Start
+    -> GDI 捕获桌面 320x240 BGR24
+    -> SX_SetTransport 原生回调
+    -> LanCap32 原生 UDP 封装/发送
+
 LanClt.exe
   -> LanCap32.dll
-    -> ScreenX.dll (GDI capture)
-      -> UDP 5501
-        -> screen_receiver.py
-
-教师屏幕 -> 学生端
-teacher_host.exe
-  -> ScreenX.dll (GDI capture)
-    -> UDP 5502
-      -> screen_receiver.py
+    -> SetScreenReceive(1, 0)
+    -> 原生 UDP recv
+    -> ScreenX 接收回调
+    -> SXR1 分块重组
+    -> LanClt 客户区视频子窗口
 ```
+
+## 关键修复点
+
+1. `SX_SetTransport` 第二个参数是 LanCap32 接收回调槽，不是普通 context；ScreenX 必须写入自己的回调地址。
+2. LanCap32 原生 socket 默认绑定网卡 IP，向 `127.0.0.1` 发送会返回 `10049 WSAEADDRNOTAVAIL`。
+3. 同机教师/学生不能同时绑定同一地址的 5501；教师绑定 `127.0.0.2:5501`，学生监听 `127.0.0.1:5501`。
+4. 学生端必须关闭 ScreenX 直收 socket，否则会抢走 LanCap32 应接收的原生包。
+5. `SetScreenReceive` 前需设置 LanCap32 接收全局地址/端口，并初始化 Owner/Visible/MessageDrain/FullScreen 等窗口状态。
 
 ## 关键文件
 
-- `src/ScreenX/ScreenX_capture.cpp`：GDI 桌面捕获、320x240 BGR24、UDP 分块发送。
+- `src/ScreenX/ScreenX_capture.cpp`：GDI 捕获、原生 transport 调用、原生接收回调、分块重组、LanClt 视频子窗口。
 - `src/ScreenX/ScreenX_capture.def`：ScreenX 导出表。
-- `tools/teacher_host.cpp`：教师端采集宿主。
-- `tools/inject_screen.py`：在 LanClt 进程内调用 `SetBroadcastAddress` / `SetScreenBroadcast`。
-- `python/screen_receiver.py`：UDP 分块重组、BGR->RGB、Tkinter 显示。
-- `bin/ScreenX.dll`：自实现 ScreenX 采集模块。
+- `tools/teacher_native.cpp`：教师端 LanCap32 原生广播宿主。
+- `tools/inject_receive.py`：在 LanClt 进程内设置接收地址并调用原生接收 API。
+- `python/screen_receiver.py`：早期自定义 UDP 调试接收器，原生链路不使用。
+- `bin/ScreenX.dll`：自实现 ScreenX 模块。
 
-## 自定义帧协议
+## 原生复现环境
 
-每个 UDP 包包含 20 字节头：
-
-```c
-struct FrameHeader {
-    char     magic[4];       // "SXR1"
-    uint32_t frame_id;
-    uint16_t chunk_index;
-    uint16_t chunk_count;
-    uint32_t total_len;
-    uint16_t width;
-    uint16_t height;
-};
-```
-
-320x240x3 = 230400 字节，按每块 60000 字节切成 4 块。
-
-## 本地复现
-
-1. 保持 `LanClt.exe` 运行。
-2. 学生端屏幕接收：
+学生端：
 
 ```powershell
-python python\screen_receiver.py 5501 "Teacher Receiver"
+$env:SCREENX_RECV_PORT='5501'
+$env:SCREENX_RECV_HOST='127.0.0.1'
+$env:SCREENX_NATIVE_RECV='1'
+LanClt.exe
+python tools\inject_receive.py
 ```
 
-3. 在 LanClt 进程内启动学生端采集：
+教师端：
 
 ```powershell
-python tools\inject_screen.py
-```
-
-4. 教师端屏幕接收：
-
-```powershell
-python python\screen_receiver.py 5502 "LanClt Student - Teacher Screen"
-```
-
-5. 教师端采集：
-
-```powershell
-$env:SCREENX_UDP_PORT='5502'
-bin\teacher_host.exe
+$env:SCREENX_DISABLE_DIRECT_UDP='1'
+$env:SCREENX_BIND_ALIAS='127.0.0.2'
+bin\teacher_native.exe
 ```
 
 ## 验证证据
 
-- `C:\temp\screenx_trace.log`：`capture thread started screen=1707x1067`
-- `C:\temp\screen_receiver_5501.log`：学生端画面持续到达教师端。
-- `C:\temp\screen_receiver_5502.log`：教师端画面持续到达学生端。
-- `C:\temp\screen_frame_5501.png`、`C:\temp\screen_frame_5502.png`：真实桌面帧。
+`C:\temp\screenx_trace.log` 中同时出现：
+
+```text
+sendto hook ... dst=127.0.0.1:5501 result=1432 err=0
+recv hook ... result=1432 err=0
+native recv cb ... len=60020
+draw received frame ... size=320x240
+```
+
+LanClt 窗口截图：`C:\temp\lanclt_native_receive.png`。
 
 ## 限制
 
+- ScreenX 捕获、SXR1 分块和绘制为自实现，不是原始 ScreenX 编解码。
 - 320x240、约 10 FPS。
-- UDP 分块无重传。
-- 未加密、未压缩。
-- 捕获整个桌面，接收窗口可能进入画面形成递归。
-- 原始 LanStar ScreenX.dll 与原始媒体协议仍需进一步复原。
+- 同机回环别名方式仅用于本地验证；跨机部署需使用实际网卡 IP。
+- 拿到原版 ScreenX.dll 后，可替换当前模块并对比原始实现。
